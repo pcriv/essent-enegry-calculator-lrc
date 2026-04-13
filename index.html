@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Energy Cost Calculator 2025</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .card {
+            background-color: white;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease-in-out;
+        }
+        .result-card {
+             transform: scale(0.95);
+             opacity: 0;
+             animation: fadeIn 0.5s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from {
+                transform: scale(0.95);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 flex items-center justify-center min-h-screen p-4">
+    <div class="w-full max-w-4xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-900">Energy Cost Calculator</h1>
+            <p class="text-lg text-gray-600 mt-2">Based on Leidsche Rijn Centrum Tariffs 2026</p>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- Input Card -->
+            <div class="card p-8">
+                <h2 class="text-2xl font-semibold mb-6 text-gray-900">Enter Your Consumption</h2>
+
+                <div class="space-y-6">
+                    <div>
+                        <label for="consumption" class="block text-sm font-medium text-gray-700 mb-1">Consumption (GJ)</label>
+                        <input type="number" id="consumption" value="25" class="w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 transition">
+                    </div>
+
+                    <div>
+                        <label for="period" class="block text-sm font-medium text-gray-700 mb-1">Period</label>
+                        <select id="period" class="w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 transition">
+                            <option value="year" selected>Year</option>
+                            <option value="month">Month</option>
+                            <option value="week">Week</option>
+                            <option value="day">Day</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="floorSpace" class="block text-sm font-medium text-gray-700 mb-1">Floor Space (for cold tariff)</label>
+                        <select id="floorSpace" class="w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 transition">
+                            <option value="0">&lt;70 m²</option>
+                            <option value="1" selected>70-90 m²</option>
+                            <option value="2">90-120 m²</option>
+                            <option value="3">&gt;120 m²</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Card -->
+            <div class="card p-8 flex flex-col justify-center">
+                 <h2 class="text-2xl font-semibold mb-6 text-gray-900">Estimated Costs</h2>
+                 <div id="results" class="space-y-4">
+                    <!-- Results will be injected here -->
+                 </div>
+            </div>
+        </div>
+
+        <footer class="text-center mt-8 text-sm text-gray-500">
+            <p>Disclaimer: This is an estimation tool. Actual costs may vary.</p>
+        </footer>
+    </div>
+
+    <script>
+        // --- DATA FROM THE DOCUMENT (2026 Tariffs) ---
+        const tariffs = {
+            warmthPerGJ: 40.97,
+            fixedWarmthPerYear: 827.91, // Total: Vastrecht + Meettarief + Huur en onderhoud afleverset
+            fixedColdPerYear: [
+                257.71, // <70 m²
+                274.89, // 70-90 m²
+                292.07, // 90-120 m²
+                309.25  // >120 m²
+            ]
+        };
+
+        // --- DOM ELEMENTS ---
+        const consumptionInput = document.getElementById('consumption');
+        const periodSelect = document.getElementById('period');
+        const floorSpaceSelect = document.getElementById('floorSpace');
+        const resultsDiv = document.getElementById('results');
+
+        // --- CALCULATION LOGIC ---
+        function calculateCosts() {
+            const consumption = parseFloat(consumptionInput.value) || 0;
+            const period = periodSelect.value;
+            const floorSpaceIndex = parseInt(floorSpaceSelect.value, 10);
+
+            // 1. Normalize consumption to an annual figure
+            let annualConsumption = 0;
+            switch (period) {
+                case 'day':
+                    annualConsumption = consumption * 365;
+                    break;
+                case 'week':
+                    annualConsumption = consumption * 52;
+                    break;
+                case 'month':
+                    annualConsumption = consumption * 12;
+                    break;
+                case 'year':
+                default:
+                    annualConsumption = consumption;
+                    break;
+            }
+
+            // 2. Calculate annual costs
+            const annualVariableCost = annualConsumption * tariffs.warmthPerGJ;
+            const annualFixedWarmthCost = tariffs.fixedWarmthPerYear;
+            const annualFixedColdCost = tariffs.fixedColdPerYear[floorSpaceIndex];
+            const totalAnnualCost = annualVariableCost + annualFixedWarmthCost + annualFixedColdCost;
+
+            // 3. Calculate costs for other periods
+            const monthlyCost = totalAnnualCost / 12;
+            const weeklyCost = totalAnnualCost / 52;
+            const dailyCost = totalAnnualCost / 365;
+
+            // 4. Calculate cost for the selected period based on the original input
+            let costForSelectedPeriod;
+            // The cost for the selected period is the fraction of the total annual cost
+            const periodFractionMap = {
+                day: 1/365,
+                week: 1/52,
+                month: 1/12,
+                year: 1
+            };
+            costForSelectedPeriod = totalAnnualCost * periodFractionMap[period];
+
+
+            // 5. Display the results
+            displayResults({
+                period: period,
+                costForPeriod: costForSelectedPeriod,
+                monthly: monthlyCost,
+                annual: totalAnnualCost
+            });
+        }
+
+        function displayResults(costs) {
+            resultsDiv.innerHTML = `
+                <div class="result-card p-4 bg-indigo-50 rounded-lg">
+                    <p class="text-sm font-medium text-indigo-800">Cost for Selected Period (${capitalize(costs.period)})</p>
+                    <p class="text-2xl font-bold text-indigo-900">€${costs.costForPeriod.toFixed(2)}</p>
+                </div>
+                <div class="result-card p-4 bg-gray-100 rounded-lg">
+                    <p class="text-sm font-medium text-gray-600">Estimated Monthly Cost</p>
+                    <p class="text-xl font-semibold text-gray-800">€${costs.monthly.toFixed(2)}</p>
+                </div>
+                <div class="result-card p-4 bg-gray-100 rounded-lg">
+                    <p class="text-sm font-medium text-gray-600">Estimated Annual Cost</p>
+                    <p class="text-xl font-semibold text-gray-800">€${costs.annual.toFixed(2)}</p>
+                </div>
+            `;
+        }
+
+        function capitalize(s) {
+            if (typeof s !== 'string') return ''
+            return s.charAt(0).toUpperCase() + s.slice(1)
+        }
+
+        // --- EVENT LISTENERS ---
+        consumptionInput.addEventListener('input', calculateCosts);
+        periodSelect.addEventListener('change', calculateCosts);
+        floorSpaceSelect.addEventListener('change', calculateCosts);
+
+        // --- INITIAL CALCULATION on page load ---
+        window.onload = calculateCosts;
+    </script>
+</body>
+</html>
